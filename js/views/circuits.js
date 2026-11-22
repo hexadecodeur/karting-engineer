@@ -23,7 +23,11 @@ export async function renderCircuits(root) {
                 (c) => `
               <div class="list-item" data-id="${c.id}">
                 <div class="list-item__main">
-                  ${thumbImgHtml(c.photo, { className: 'photo-thumb', alt: escapeHtml(c.name) })}
+                  ${thumbImgHtml(c.photo, {
+                    className: 'photo-thumb',
+                    alt: escapeHtml(c.name),
+                    shape: c.photoShape || 'square'
+                  })}
                   <div>
                     <div class="list-item__title">${escapeHtml(c.name)}</div>
                     <div class="list-item__meta">${escapeHtml(c.location || 'Lieu non renseigné')}</div>
@@ -60,14 +64,21 @@ export async function renderCircuits(root) {
 
 function openForm(root, circuit = null) {
   const isEdit = Boolean(circuit);
-  const photoState = { photo: circuit?.photo || null };
+  const photoState = {
+    photo: circuit?.photo || null,
+    photoShape: circuit?.photoShape || 'square'
+  };
   const backdrop = document.createElement('div');
   backdrop.className = 'modal-backdrop';
   backdrop.innerHTML = `
     <div class="modal" role="dialog" aria-modal="true">
       <h2>${isEdit ? 'Modifier le circuit' : 'Nouveau circuit'}</h2>
       <form class="form" id="circuit-form">
-        ${photoPickerHtml({ label: 'Plan de piste (JPEG)', previewId: 'circuit-photo' })}
+        ${photoPickerHtml({
+          label: 'Plan de piste (JPEG)',
+          previewId: 'circuit-photo',
+          shape: photoState.photoShape
+        })}
         <div class="field">
           <label for="name">Nom</label>
           <input id="name" name="name" required maxlength="80" value="${escapeHtml(circuit?.name || '')}" />
@@ -100,7 +111,9 @@ function openForm(root, circuit = null) {
 
   document.body.appendChild(backdrop);
   const picker = bindPhotoPicker(backdrop.querySelector('[data-photo-picker]'), photoState, {
-    initialPhoto: circuit?.photo || null
+    initialPhoto: circuit?.photo || null,
+    initialShape: photoState.photoShape,
+    defaultShape: 'square'
   });
 
   const close = () => {
@@ -125,6 +138,7 @@ function openForm(root, circuit = null) {
       lon: lonRaw === '' ? null : Number(lonRaw),
       notes: String(fd.get('notes') || '').trim(),
       photo: photoState.photo || null,
+      photoShape: photoState.photo ? photoState.photoShape : 'square',
       createdAt: circuit?.createdAt || new Date().toISOString()
     };
     if (!record.name) return;

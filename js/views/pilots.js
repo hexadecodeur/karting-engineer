@@ -23,7 +23,11 @@ export async function renderPilots(root) {
                 (p) => `
               <div class="list-item" data-id="${p.id}">
                 <div class="list-item__main">
-                  ${thumbImgHtml(p.photo, { className: 'photo-avatar', alt: escapeHtml(p.name) })}
+                  ${thumbImgHtml(p.photo, {
+                    className: 'photo-avatar',
+                    alt: escapeHtml(p.name),
+                    shape: p.photoShape || 'round'
+                  })}
                   <div>
                     <div class="list-item__title">${escapeHtml(p.name)}</div>
                     <div class="list-item__meta">${p.age ?? '—'} ans · ${p.weightKg ?? '—'} kg · ${p.heightCm ?? '—'} cm</div>
@@ -60,14 +64,22 @@ export async function renderPilots(root) {
 
 function openForm(root, pilot = null) {
   const isEdit = Boolean(pilot);
-  const photoState = { photo: pilot?.photo || null };
+  const photoState = {
+    photo: pilot?.photo || null,
+    photoShape: pilot?.photoShape || 'round'
+  };
   const backdrop = document.createElement('div');
   backdrop.className = 'modal-backdrop';
   backdrop.innerHTML = `
     <div class="modal" role="dialog" aria-modal="true">
       <h2>${isEdit ? 'Modifier le pilote' : 'Nouveau pilote'}</h2>
       <form class="form" id="pilot-form">
-        ${photoPickerHtml({ label: 'Photo de profil (JPEG)', previewId: 'pilot-photo', avatar: true })}
+        ${photoPickerHtml({
+          label: 'Photo de profil (JPEG)',
+          previewId: 'pilot-photo',
+          avatar: true,
+          shape: photoState.photoShape
+        })}
         <div class="field">
           <label for="name">Nom</label>
           <input id="name" name="name" required maxlength="80" value="${escapeHtml(pilot?.name || '')}" />
@@ -96,7 +108,9 @@ function openForm(root, pilot = null) {
 
   document.body.appendChild(backdrop);
   const picker = bindPhotoPicker(backdrop.querySelector('[data-photo-picker]'), photoState, {
-    initialPhoto: pilot?.photo || null
+    initialPhoto: pilot?.photo || null,
+    initialShape: photoState.photoShape,
+    defaultShape: 'round'
   });
 
   const close = () => {
@@ -122,6 +136,7 @@ function openForm(root, pilot = null) {
       weightKg: num('weightKg'),
       heightCm: num('heightCm'),
       photo: photoState.photo || null,
+      photoShape: photoState.photo ? photoState.photoShape : 'round',
       createdAt: pilot?.createdAt || new Date().toISOString()
     };
     if (!record.name) return;

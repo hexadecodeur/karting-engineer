@@ -7,6 +7,7 @@ import { renderCircuits } from './views/circuits.js';
 import { renderPilots } from './views/pilots.js';
 import { renderKarts } from './views/karts.js';
 import { renderSession } from './views/session.js';
+import { renderSessions } from './views/sessions.js';
 import { renderStats } from './views/stats.js';
 
 const viewEl = document.getElementById('view');
@@ -24,6 +25,7 @@ function parseRoute() {
   if (parts[0] === 'pilots') return { name: 'pilots', params: {} };
   if (parts[0] === 'karts') return { name: 'karts', params: { kartId: parts[1] || null } };
   if (parts[0] === 'stats') return { name: 'stats', params: {} };
+  if (parts[0] === 'sessions') return { name: 'sessions', params: {} };
   if (parts[0] === 'session') {
     return { name: 'session', params: { sessionId: parts[1] || null } };
   }
@@ -34,6 +36,7 @@ function updateNav(route) {
   const map = {
     home: '/',
     session: '/session',
+    sessions: '/sessions',
     stats: '/stats',
     data: '/data',
     circuits: '/data',
@@ -71,6 +74,9 @@ async function route() {
         break;
       case 'session':
         await renderSession(viewEl, r.params);
+        break;
+      case 'sessions':
+        await renderSessions(viewEl);
         break;
       case 'stats':
         await renderStats(viewEl);

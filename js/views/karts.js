@@ -1,6 +1,12 @@
 import { getAll, getById, getByIndex, put, remove, createId } from '../db.js';
 import { confirmAction, escapeHtml, showToast, navigate } from '../ui.js';
-import { thumbImgHtml, photoPickerHtml, bindPhotoPicker, photoUrl } from '../photos.js';
+import {
+  thumbImgHtml,
+  photoPickerHtml,
+  bindPhotoPicker,
+  photoUrl,
+  photoShapeClass
+} from '../photos.js';
 
 export async function renderKarts(root, params = {}) {
   if (params.kartId) {
@@ -30,7 +36,11 @@ export async function renderKarts(root, params = {}) {
                 (k) => `
               <div class="list-item" data-id="${k.id}">
                 <a href="#/karts/${k.id}" class="list-item__main" style="text-decoration:none;color:inherit">
-                  ${thumbImgHtml(k.photo, { className: 'photo-thumb', alt: escapeHtml(k.name) })}
+                  ${thumbImgHtml(k.photo, {
+                    className: 'photo-thumb',
+                    alt: escapeHtml(k.name),
+                    shape: k.photoShape || 'square'
+                  })}
                   <div>
                     <div class="list-item__title">${escapeHtml(k.name)}</div>
                     <div class="list-item__meta">${setupCount(k.id)} réglage(s)</div>
@@ -76,7 +86,9 @@ async function renderKartDetail(root, kartId) {
   const setups = (await getByIndex('setups', 'byKart', kartId)).sort((a, b) =>
     a.name.localeCompare(b.name)
   );
-  const hero = kart.photo ? `<img class="photo-hero" src="${photoUrl(kart.photo)}" alt="${escapeHtml(kart.name)}" />` : '';
+  const hero = kart.photo
+    ? `<img class="photo-hero ${photoShapeClass(kart.photoShape || 'square')}" src="${photoUrl(kart.photo)}" alt="${escapeHtml(kart.name)}" />`
+    : '';
 
   root.innerHTML = `
     <div class="stack">
@@ -138,14 +150,21 @@ async function renderKartDetail(root, kartId) {
 
 function openKartForm(root, kart = null) {
   const isEdit = Boolean(kart);
-  const photoState = { photo: kart?.photo || null };
+  const photoState = {
+    photo: kart?.photo || null,
+    photoShape: kart?.photoShape || 'square'
+  };
   const backdrop = document.createElement('div');
   backdrop.className = 'modal-backdrop';
   backdrop.innerHTML = `
     <div class="modal" role="dialog" aria-modal="true">
       <h2>${isEdit ? 'Modifier le kart' : 'Nouveau kart'}</h2>
       <form class="form" id="kart-form">
-        ${photoPickerHtml({ label: 'Photo du kart (JPEG)', previewId: 'kart-photo' })}
+        ${photoPickerHtml({
+          label: 'Photo du kart (JPEG)',
+          previewId: 'kart-photo',
+          shape: photoState.photoShape
+        })}
         <div class="field">
           <label for="name">Nom</label>
           <input id="name" name="name" required maxlength="80" value="${escapeHtml(kart?.name || '')}" />
@@ -163,7 +182,9 @@ function openKartForm(root, kart = null) {
   `;
   document.body.appendChild(backdrop);
   const picker = bindPhotoPicker(backdrop.querySelector('[data-photo-picker]'), photoState, {
-    initialPhoto: kart?.photo || null
+    initialPhoto: kart?.photo || null,
+    initialShape: photoState.photoShape,
+    defaultShape: 'square'
   });
   const close = () => {
     picker.destroy();
@@ -182,6 +203,7 @@ function openKartForm(root, kart = null) {
       name: String(fd.get('name') || '').trim(),
       notes: String(fd.get('notes') || '').trim(),
       photo: photoState.photo || null,
+      photoShape: photoState.photo ? photoState.photoShape : 'square',
       createdAt: kart?.createdAt || new Date().toISOString()
     };
     if (!record.name) return;

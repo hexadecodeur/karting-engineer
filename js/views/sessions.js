@@ -1,0 +1,215 @@
+import { getAll } from '../db.js';
+import { formatDate, formatLapTime, bestLap } from '../models.js';
+import { groupLapsBySession } from '../stats.js';
+import { escapeHtml } from '../ui.js';
+import { thumbImgHtml } from '../photos.js';
+
+const SORT_OPTIONS = [
+  { value: 'date-desc', label: 'Date (récente)' },
+  { value: 'date-asc', label: 'Date (ancienne)' },
+  { value: 'circuit', label: 'Circuit (A→Z)' },
+  { value: 'pilot', label: 'Pilote (A→Z)' },
+  { value: 'kart', label: 'Kart (A→Z)' }
+];
+
+export async function renderSessions(root) {
+  const [circuits, pilots, karts, sessions, laps] = await Promise.all([
+    getAll('circuits'),
+    getAll('pilots'),
+    getAll('karts'),
+    getAll('sessions'),
+    getAll('laps')
+  ]);
+
+  circuits.sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  pilots.sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+  karts.sort((a, b) => a.name.localeCompare(b.name, 'fr'));
+
+  const circuitMap = Object.fromEntries(circuits.map((c) => [c.id, c]));
+  const pilotMap = Object.fromEntries(pilots.map((p) => [p.id, p]));
+  const kartMap = Object.fromEntries(karts.map((k) => [k.id, k]));
+  const lapsBySession = groupLapsBySession(laps);
+
+  const state = {
+    circuitId: '',
+    pilotId: '',
+    kartId: '',
+    dateFrom: '',
+    dateTo: '',
+    sort: 'date-desc'
+  };
+
+  root.innerHTML = `
+    <div class="stack">
+      <div>
+        <h1>Mes Sessions</h1>
+        <p>Toutes les sessions enregistrées sur cet appareil.</p>
+      </div>
+
+      <a class="btn btn--block" href="#/session">Nouvelle session</a>
+
+      <div class="card" id="sessions-filters">
+        <h3 style="margin:0 0 10px">Tri & filtres</h3>
+        <div class="form">
+          <div class="grid-2">
+            <div class="field">
+              <label for="filter-circuit">Circuit</label>
+              <select id="filter-circuit">
+                <option value="">Tous</option>
+                ${circuits
+                  .map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`)
+                  .join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label for="filter-pilot">Pilote</label>
+              <select id="filter-pilot">
+                <option value="">Tous</option>
+                ${pilots
+                  .map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`)
+                  .join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label for="filter-kart">Kart</label>
+              <select id="filter-kart">
+                <option value="">Tous</option>
+                ${karts
+                  .map((k) => `<option value="${k.id}">${escapeHtml(k.name)}</option>`)
+                  .join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label for="filter-sort">Trier par</label>
+              <select id="filter-sort">
+                ${SORT_OPTIONS.map(
+                  (o) => `<option value="${o.value}">${escapeHtml(o.label)}</option>`
+                ).join('')}
+              </select>
+            </div>
+            <div class="field">
+              <label for="filter-date-from">Du</label>
+              <input id="filter-date-from" type="date" />
+            </div>
+            <div class="field">
+              <label for="filter-date-to">Au</label>
+              <input id="filter-date-to" type="date" />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="row row--spread">
+        <h2 style="margin:0">Liste</h2>
+        <span class="muted" id="sessions-count"></span>
+      </div>
+      <div id="sessions-list"></div>
+    </div>
+  `;
+
+  const listEl = root.querySelector('#sessions-list');
+  const countEl = root.querySelector('#sessions-count');
+  const circuitSelect = root.querySelector('#filter-circuit');
+  const pilotSelect = root.querySelector('#filter-pilot');
+  const kartSelect = root.querySelector('#filter-kart');
+  const sortSelect = root.querySelector('#filter-sort');
+  const dateFromInput = root.querySelector('#filter-date-from');
+  const dateToInput = root.querySelector('#filter-date-to');
+
+  function sessionDay(iso) {
+    return new Date(iso).toISOString().slice(0, 10);
+  }
+
+  function filteredSorted() {
+    let list = sessions.filter((s) => {
+      if (state.circuitId && s.circuitId !== state.circuitId) return false;
+      if (state.pilotId && s.pilotId !== state.pilotId) return false;
+      if (state.kartId && s.kartId !== state.kartId) return false;
+      const day = sessionDay(s.date);
+      if (state.dateFrom && day < state.dateFrom) return false;
+      if (state.dateTo && day > state.dateTo) return false;
+      return true;
+    });
+
+    const nameOf = {
+      circuit: (s) => circuitMap[s.circuitId]?.name || '',
+      pilot: (s) => pilotMap[s.pilotId]?.name || '',
+      kart: (s) => kartMap[s.kartId]?.name || ''
+    };
+
+    list = [...list].sort((a, b) => {
+      if (state.sort === 'date-asc') {
+        return new Date(a.date) - new Date(b.date);
+      }
+      if (state.sort === 'date-desc') {
+        return new Date(b.date) - new Date(a.date);
+      }
+      const key = state.sort;
+      const cmp = nameOf[key](a).localeCompare(nameOf[key](b), 'fr');
+      if (cmp !== 0) return cmp;
+      return new Date(b.date) - new Date(a.date);
+    });
+
+    return list;
+  }
+
+  function renderList() {
+    const list = filteredSorted();
+    countEl.textContent = `${list.length} session${list.length === 1 ? '' : 's'}`;
+
+    if (!sessions.length) {
+      listEl.innerHTML = `
+        <div class="empty">
+          Aucune session créée.<br />
+          <a href="#/session">Lancer une session</a>
+        </div>`;
+      return;
+    }
+
+    if (!list.length) {
+      listEl.innerHTML = `<div class="empty">Aucune session ne correspond aux filtres.</div>`;
+      return;
+    }
+
+    listEl.innerHTML = `<div class="list">${list
+      .map((s) => {
+        const circuit = circuitMap[s.circuitId]?.name || 'Circuit';
+        const pilot = pilotMap[s.pilotId]?.name || 'Pilote';
+        const kart = kartMap[s.kartId]?.name || 'Kart';
+        const pilotRec = pilotMap[s.pilotId];
+        const best = bestLap(lapsBySession.get(s.id) || []);
+        return `
+          <a class="list-item card--clickable" href="#/session/${s.id}" style="text-decoration:none;color:inherit">
+            <div class="list-item__main">
+              ${thumbImgHtml(pilotRec?.photo, {
+                className: 'photo-avatar',
+                alt: escapeHtml(pilot),
+                shape: pilotRec?.photoShape || 'round'
+              })}
+              <div>
+                <div class="list-item__title">${escapeHtml(circuit)}</div>
+                <div class="list-item__meta">${escapeHtml(pilot)} · ${escapeHtml(kart)} · ${formatDate(s.date)}</div>
+              </div>
+            </div>
+            <div class="badge">${best ? formatLapTime(best.timeMs) : '—'}</div>
+          </a>`;
+      })
+      .join('')}</div>`;
+  }
+
+  function syncStateAndRender() {
+    state.circuitId = circuitSelect.value;
+    state.pilotId = pilotSelect.value;
+    state.kartId = kartSelect.value;
+    state.sort = sortSelect.value;
+    state.dateFrom = dateFromInput.value;
+    state.dateTo = dateToInput.value;
+    renderList();
+  }
+
+  [circuitSelect, pilotSelect, kartSelect, sortSelect, dateFromInput, dateToInput].forEach(
+    (el) => el.addEventListener('change', syncStateAndRender)
+  );
+
+  renderList();
+}

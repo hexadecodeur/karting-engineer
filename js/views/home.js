@@ -47,7 +47,7 @@ export async function renderHome(root) {
 
       <div class="row row--spread">
         <h2>Sessions récentes</h2>
-        <a class="muted" href="#/stats">Voir stats</a>
+        <a class="muted" href="#/sessions">Voir tout</a>
       </div>
 
       ${
@@ -58,11 +58,15 @@ export async function renderHome(root) {
                 const best = bestLap(lapsBySession.get(s.id) || []);
                 const circuit = circuitMap[s.circuitId]?.name || 'Circuit';
                 const pilot = pilotMap[s.pilotId]?.name || 'Pilote';
-                const pilotPhoto = pilotMap[s.pilotId]?.photo;
+                const pilotRec = pilotMap[s.pilotId];
                 return `
                 <a class="list-item card--clickable" href="#/session/${s.id}" style="text-decoration:none;color:inherit">
                   <div class="list-item__main">
-                    ${thumbImgHtml(pilotPhoto, { className: 'photo-avatar', alt: escapeHtml(pilot) })}
+                    ${thumbImgHtml(pilotRec?.photo, {
+                      className: 'photo-avatar',
+                      alt: escapeHtml(pilot),
+                      shape: pilotRec?.photoShape || 'round'
+                    })}
                     <div>
                       <div class="list-item__title">${escapeHtml(circuit)}</div>
                       <div class="list-item__meta">${escapeHtml(pilot)} · ${formatDate(s.date)}</div>

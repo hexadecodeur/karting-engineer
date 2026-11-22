@@ -1,4 +1,4 @@
-const CACHE = 'kart-engineer-v2';
+const CACHE = 'kart-engineer-v4';
 const PRECACHE = [
   './',
   './index.html',
@@ -20,6 +20,7 @@ const PRECACHE = [
   './js/views/pilots.js',
   './js/views/karts.js',
   './js/views/session.js',
+  './js/views/sessions.js',
   './js/views/stats.js',
   './icons/icon.svg',
   './icons/icon-192.png',

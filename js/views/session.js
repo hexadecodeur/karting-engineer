@@ -11,7 +11,7 @@ import { parseLapTime, bestLap, sessionStats } from '../models.js';
 import { createSessionLapChart } from '../stats.js';
 import { fetchWeatherFromGps, manualWeather, formatWeather } from '../weather.js';
 import { confirmAction, escapeHtml, showToast, navigate } from '../ui.js';
-import { photoUrl, thumbImgHtml } from '../photos.js';
+import { thumbImgHtml } from '../photos.js';
 
 let activeChrono = null;
 let sessionLapChart = null;
@@ -233,13 +233,6 @@ async function renderSessionDetail(root, sessionId) {
   const stats = sessionStats(laps);
   const best = bestLap(laps);
 
-  const circuitThumb = circuit?.photo
-    ? `<img class="photo-thumb" src="${photoUrl(circuit.photo)}" alt="Plan" />`
-    : '';
-  const pilotThumb = pilot?.photo
-    ? `<img class="photo-avatar" src="${photoUrl(pilot.photo)}" alt="${escapeHtml(pilot.name)}" />`
-    : '';
-
   root.innerHTML = `
     <div class="stack">
       <div>
@@ -249,8 +242,33 @@ async function renderSessionDetail(root, sessionId) {
           setup ? ` · ${escapeHtml(setup.name)}` : ''
         }</p>
         <div class="session-photos" style="margin-top:8px">
-          ${circuitThumb}${pilotThumb}
-          ${kart?.photo ? thumbImgHtml(kart.photo, { className: 'photo-thumb', alt: escapeHtml(kart.name) }) : ''}
+          ${
+            circuit?.photo
+              ? thumbImgHtml(circuit.photo, {
+                  className: 'photo-thumb',
+                  alt: 'Plan',
+                  shape: circuit.photoShape || 'square'
+                })
+              : ''
+          }
+          ${
+            pilot?.photo
+              ? thumbImgHtml(pilot.photo, {
+                  className: 'photo-avatar',
+                  alt: escapeHtml(pilot.name),
+                  shape: pilot.photoShape || 'round'
+                })
+              : ''
+          }
+          ${
+            kart?.photo
+              ? thumbImgHtml(kart.photo, {
+                  className: 'photo-thumb',
+                  alt: escapeHtml(kart.name),
+                  shape: kart.photoShape || 'square'
+                })
+              : ''
+          }
         </div>
       </div>
 

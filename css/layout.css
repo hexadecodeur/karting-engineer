@@ -44,7 +44,7 @@
   height: calc(var(--nav-h) + var(--safe-bottom));
   padding-bottom: var(--safe-bottom);
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   background: rgba(18, 22, 28, 0.95);
   backdrop-filter: blur(12px);
   border-top: 1px solid var(--border);
@@ -58,10 +58,12 @@
   justify-content: center;
   gap: 2px;
   color: var(--text-muted);
-  font-size: 0.7rem;
+  font-size: 0.65rem;
   font-weight: 600;
   text-decoration: none;
   transition: color 0.15s ease;
+  padding: 0 2px;
+  text-align: center;
 }
 
 .bottom-nav__item.is-active {
