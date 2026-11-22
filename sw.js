@@ -1,4 +1,4 @@
-const CACHE = 'kart-engineer-v4';
+const CACHE = 'kart-engineer-v5';
 const PRECACHE = [
   './',
   './index.html',

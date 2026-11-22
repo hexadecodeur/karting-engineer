@@ -86,15 +86,29 @@
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: var(--radius);
+  color: inherit;
+  text-decoration: none;
+  min-width: 0;
+}
+
+.list-item__text {
+  min-width: 0;
+  flex: 1;
 }
 
 .list-item__title {
   font-weight: 650;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .list-item__meta {
   font-size: 0.8rem;
   color: var(--text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .form {
@@ -107,6 +121,7 @@
   display: flex;
   flex-direction: column;
   gap: 6px;
+  min-width: 0;
 }
 
 .field label {
@@ -118,6 +133,8 @@
 .field input,
 .field select,
 .field textarea {
+  width: 100%;
+  max-width: 100%;
   min-height: 44px;
   padding: 10px 12px;
   background: var(--bg-elevated);
@@ -168,12 +185,83 @@
 .badge {
   display: inline-flex;
   align-items: center;
+  flex-shrink: 0;
   padding: 2px 8px;
   border-radius: 999px;
   font-size: 0.72rem;
   font-weight: 700;
   background: #243018;
   color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.filters-panel {
+  padding: 0;
+  overflow: hidden;
+}
+
+.filters-panel__summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 48px;
+  padding: 12px 14px;
+  cursor: pointer;
+  list-style: none;
+  user-select: none;
+}
+
+.filters-panel__summary::-webkit-details-marker {
+  display: none;
+}
+
+.filters-panel__summary::after {
+  content: '▾';
+  flex-shrink: 0;
+  color: var(--text-muted);
+  transition: transform 0.15s ease;
+}
+
+.filters-panel[open] > .filters-panel__summary::after {
+  transform: rotate(180deg);
+}
+
+.filters-panel__title {
+  font-weight: 650;
+  flex-shrink: 0;
+}
+
+.filters-panel__hint {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8rem;
+}
+
+.filters-panel__body {
+  padding: 0 14px 14px;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.filters-dates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+@media (max-width: 380px) {
+  .filters-dates {
+    grid-template-columns: 1fr;
+  }
+
+  .grid-2 {
+    grid-template-columns: 1fr;
+  }
 }
 
 .stat-grid {

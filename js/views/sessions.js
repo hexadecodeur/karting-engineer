@@ -48,45 +48,48 @@ export async function renderSessions(root) {
 
       <a class="btn btn--block" href="#/session">Nouvelle session</a>
 
-      <div class="card" id="sessions-filters">
-        <h3 style="margin:0 0 10px">Tri & filtres</h3>
-        <div class="form">
-          <div class="grid-2">
-            <div class="field">
-              <label for="filter-circuit">Circuit</label>
-              <select id="filter-circuit">
-                <option value="">Tous</option>
-                ${circuits
-                  .map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`)
-                  .join('')}
-              </select>
-            </div>
-            <div class="field">
-              <label for="filter-pilot">Pilote</label>
-              <select id="filter-pilot">
-                <option value="">Tous</option>
-                ${pilots
-                  .map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`)
-                  .join('')}
-              </select>
-            </div>
-            <div class="field">
-              <label for="filter-kart">Kart</label>
-              <select id="filter-kart">
-                <option value="">Tous</option>
-                ${karts
-                  .map((k) => `<option value="${k.id}">${escapeHtml(k.name)}</option>`)
-                  .join('')}
-              </select>
-            </div>
-            <div class="field">
-              <label for="filter-sort">Trier par</label>
-              <select id="filter-sort">
-                ${SORT_OPTIONS.map(
-                  (o) => `<option value="${o.value}">${escapeHtml(o.label)}</option>`
-                ).join('')}
-              </select>
-            </div>
+      <details class="filters-panel card">
+        <summary class="filters-panel__summary">
+          <span class="filters-panel__title">Tri & filtres</span>
+          <span class="muted filters-panel__hint" id="filters-hint"></span>
+        </summary>
+        <div class="form filters-panel__body">
+          <div class="field">
+            <label for="filter-circuit">Circuit</label>
+            <select id="filter-circuit">
+              <option value="">Tous</option>
+              ${circuits
+                .map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`)
+                .join('')}
+            </select>
+          </div>
+          <div class="field">
+            <label for="filter-pilot">Pilote</label>
+            <select id="filter-pilot">
+              <option value="">Tous</option>
+              ${pilots
+                .map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`)
+                .join('')}
+            </select>
+          </div>
+          <div class="field">
+            <label for="filter-kart">Kart</label>
+            <select id="filter-kart">
+              <option value="">Tous</option>
+              ${karts
+                .map((k) => `<option value="${k.id}">${escapeHtml(k.name)}</option>`)
+                .join('')}
+            </select>
+          </div>
+          <div class="field">
+            <label for="filter-sort">Trier par</label>
+            <select id="filter-sort">
+              ${SORT_OPTIONS.map(
+                (o) => `<option value="${o.value}">${escapeHtml(o.label)}</option>`
+              ).join('')}
+            </select>
+          </div>
+          <div class="filters-dates">
             <div class="field">
               <label for="filter-date-from">Du</label>
               <input id="filter-date-from" type="date" />
@@ -96,8 +99,11 @@ export async function renderSessions(root) {
               <input id="filter-date-to" type="date" />
             </div>
           </div>
+          <button type="button" class="btn btn--ghost btn--sm btn--block" id="filters-reset">
+            Réinitialiser
+          </button>
         </div>
-      </div>
+      </details>
 
       <div class="row row--spread">
         <h2 style="margin:0">Liste</h2>
@@ -109,15 +115,37 @@ export async function renderSessions(root) {
 
   const listEl = root.querySelector('#sessions-list');
   const countEl = root.querySelector('#sessions-count');
+  const hintEl = root.querySelector('#filters-hint');
   const circuitSelect = root.querySelector('#filter-circuit');
   const pilotSelect = root.querySelector('#filter-pilot');
   const kartSelect = root.querySelector('#filter-kart');
   const sortSelect = root.querySelector('#filter-sort');
   const dateFromInput = root.querySelector('#filter-date-from');
   const dateToInput = root.querySelector('#filter-date-to');
+  const resetBtn = root.querySelector('#filters-reset');
 
   function sessionDay(iso) {
-    return new Date(iso).toISOString().slice(0, 10);
+    const d = new Date(iso);
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function updateHint() {
+    const bits = [];
+    if (state.circuitId) bits.push(circuitMap[state.circuitId]?.name || 'Circuit');
+    if (state.pilotId) bits.push(pilotMap[state.pilotId]?.name || 'Pilote');
+    if (state.kartId) bits.push(kartMap[state.kartId]?.name || 'Kart');
+    if (state.dateFrom || state.dateTo) {
+      bits.push(
+        `${state.dateFrom || '…'} → ${state.dateTo || '…'}`
+      );
+    }
+    const sortLabel = SORT_OPTIONS.find((o) => o.value === state.sort)?.label || 'Date';
+    hintEl.textContent = bits.length
+      ? `${bits.join(' · ')} · ${sortLabel}`
+      : sortLabel;
   }
 
   function filteredSorted() {
@@ -156,6 +184,7 @@ export async function renderSessions(root) {
   function renderList() {
     const list = filteredSorted();
     countEl.textContent = `${list.length} session${list.length === 1 ? '' : 's'}`;
+    updateHint();
 
     if (!sessions.length) {
       listEl.innerHTML = `
@@ -179,16 +208,17 @@ export async function renderSessions(root) {
         const pilotRec = pilotMap[s.pilotId];
         const best = bestLap(lapsBySession.get(s.id) || []);
         return `
-          <a class="list-item card--clickable" href="#/session/${s.id}" style="text-decoration:none;color:inherit">
+          <a class="list-item card--clickable" href="#/session/${s.id}">
             <div class="list-item__main">
               ${thumbImgHtml(pilotRec?.photo, {
                 className: 'photo-avatar',
                 alt: escapeHtml(pilot),
                 shape: pilotRec?.photoShape || 'round'
               })}
-              <div>
+              <div class="list-item__text">
                 <div class="list-item__title">${escapeHtml(circuit)}</div>
-                <div class="list-item__meta">${escapeHtml(pilot)} · ${escapeHtml(kart)} · ${formatDate(s.date)}</div>
+                <div class="list-item__meta">${escapeHtml(pilot)} · ${escapeHtml(kart)}</div>
+                <div class="list-item__meta">${formatDate(s.date)}</div>
               </div>
             </div>
             <div class="badge">${best ? formatLapTime(best.timeMs) : '—'}</div>
@@ -206,6 +236,16 @@ export async function renderSessions(root) {
     state.dateTo = dateToInput.value;
     renderList();
   }
+
+  resetBtn.addEventListener('click', () => {
+    circuitSelect.value = '';
+    pilotSelect.value = '';
+    kartSelect.value = '';
+    sortSelect.value = 'date-desc';
+    dateFromInput.value = '';
+    dateToInput.value = '';
+    syncStateAndRender();
+  });
 
   [circuitSelect, pilotSelect, kartSelect, sortSelect, dateFromInput, dateToInput].forEach(
     (el) => el.addEventListener('change', syncStateAndRender)
