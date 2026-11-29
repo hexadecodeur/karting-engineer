@@ -1,6 +1,6 @@
 const DB_NAME = 'kart-engineer';
-const DB_VERSION = 2;
-const STORES = ['circuits', 'pilots', 'karts', 'setups', 'sessions', 'laps'];
+const DB_VERSION = 3;
+const STORES = ['circuits', 'pilots', 'karts', 'setups', 'sessions', 'laps', 'appState'];
 
 let dbPromise = null;
 
@@ -41,6 +41,10 @@ function openDb() {
         const laps = db.createObjectStore('laps', { keyPath: 'id' });
         laps.createIndex('bySession', 'sessionId', { unique: false });
       }
+
+      if (!db.objectStoreNames.contains('appState')) {
+        db.createObjectStore('appState', { keyPath: 'id' });
+      }
     };
 
     req.onsuccess = () => resolve(req.result);
@@ -70,6 +74,20 @@ async function withStore(storeName, mode, fn) {
   const tx = db.transaction(storeName, mode);
   const store = tx.objectStore(storeName);
   const result = await fn(store, tx);
+  await txDone(tx);
+  return result;
+}
+
+/**
+ * Multi-store transaction helper for atomic backup restore.
+ * `fn` must queue IndexedDB requests synchronously (no await between requests)
+ * or the transaction may auto-close.
+ */
+export async function withTransaction(storeNames, mode, fn) {
+  const db = await openDb();
+  const tx = db.transaction(storeNames, mode);
+  const stores = Object.fromEntries(storeNames.map((name) => [name, tx.objectStore(name)]));
+  const result = fn(stores, tx);
   await txDone(tx);
   return result;
 }
@@ -116,4 +134,4 @@ export async function initDb() {
   await openDb();
 }
 
-export { STORES };
+export { STORES, reqToPromise };

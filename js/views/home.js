@@ -87,6 +87,10 @@ export async function renderHome(root) {
           <a class="btn btn--secondary btn--sm" href="#/karts">Karts</a>
         </div>
       </div>
+
+      <p class="home-signature">
+        <a href="#/about">Développé par Hexa Décodeur</a>
+      </p>
     </div>
   `;
 }

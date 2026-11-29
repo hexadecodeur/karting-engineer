@@ -37,6 +37,7 @@ body {
   font-size: 16px;
   line-height: 1.45;
   -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
 }
 
 body {

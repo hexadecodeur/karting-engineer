@@ -2,6 +2,7 @@ import { formatLapTime } from './models.js';
 
 /**
  * States: idle | running | paused
+ * Timing truth = performance.now() anchors + accumulators (not interval ticks).
  * Start/resume does not record a lap. Split records current lap. Stop ends and may record last segment.
  */
 export class Chronometer {
@@ -119,6 +120,66 @@ export class Chronometer {
     this._emit();
   }
 
+  /**
+   * Snapshot for persistence. Wall-clock fields allow restore after freeze/reload.
+   * @returns {{ state: string, elapsedMs: number, lapMs: number, wallSavedAt: number }}
+   */
+  getSnapshot() {
+    return {
+      state: this.state,
+      elapsedMs: this.getElapsed(),
+      lapMs: this.getLapElapsed(),
+      wallSavedAt: Date.now()
+    };
+  }
+
+  /**
+   * Restore from a persisted snapshot. Recalculates elapsed if state was running
+   * using wall-clock delta since wallSavedAt, then re-anchors performance.now().
+   */
+  restoreFromSnapshot(snap) {
+    if (!snap || snap.state === 'idle') {
+      this.reset();
+      return;
+    }
+
+    this._cancelLoop();
+    let elapsedMs = Number(snap.elapsedMs) || 0;
+    let lapMs = Number(snap.lapMs) || 0;
+
+    if (snap.state === 'running' && snap.wallSavedAt) {
+      const delta = Math.max(0, Date.now() - Number(snap.wallSavedAt));
+      elapsedMs += delta;
+      lapMs += delta;
+    }
+
+    this.elapsedBefore = elapsedMs;
+    this.lapElapsedBefore = lapMs;
+
+    if (snap.state === 'running') {
+      const now = performance.now();
+      this.startPerf = now;
+      this.lapStartPerf = now;
+      this.state = 'running';
+      this._loop();
+      this._requestWakeLock();
+    } else {
+      this.startPerf = 0;
+      this.lapStartPerf = 0;
+      this.state = 'paused';
+      this._releaseWakeLock();
+    }
+
+    this._emit();
+  }
+
+  /** Re-apply wake lock after visibility return while running. */
+  async refreshWakeLock() {
+    if (this.state === 'running') {
+      await this._requestWakeLock();
+    }
+  }
+
   _emit() {
     if (!this.onTick) return;
     this.onTick({
@@ -149,6 +210,7 @@ export class Chronometer {
   async _requestWakeLock() {
     try {
       if ('wakeLock' in navigator) {
+        if (this.wakeLock) return;
         this.wakeLock = await navigator.wakeLock.request('screen');
         this.wakeLock.addEventListener('release', () => {
           this.wakeLock = null;
@@ -170,3 +232,10 @@ export class Chronometer {
 }
 
 export { formatLapTime };
+
+/** Pure helper: elapsed after restore (for tests). */
+export function computeRestoredElapsed(elapsedMs, wallSavedAt, state, now = Date.now()) {
+  const base = Number(elapsedMs) || 0;
+  if (state !== 'running' || !wallSavedAt) return base;
+  return base + Math.max(0, now - Number(wallSavedAt));
+}

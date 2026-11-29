@@ -6,14 +6,23 @@ import {
   remove,
   createId
 } from '../db.js';
-import { Chronometer, formatLapTime } from '../chrono.js';
-import { parseLapTime, bestLap, sessionStats } from '../models.js';
+import { formatLapTime } from '../chrono.js';
+import {
+  parseLapTime,
+  bestLap,
+  sessionStats,
+  getSessionType,
+  parseRaceDetails,
+  formatRaceResult,
+  formatLapDelta,
+  isPodium
+} from '../models.js';
 import { createSessionLapChart } from '../stats.js';
 import { fetchWeatherFromGps, manualWeather, formatWeather } from '../weather.js';
 import { confirmAction, escapeHtml, showToast, navigate } from '../ui.js';
 import { thumbImgHtml } from '../photos.js';
+import * as chronoService from '../chronoService.js';
 
-let activeChrono = null;
 let sessionLapChart = null;
 
 function destroySessionLapChart() {
@@ -24,10 +33,6 @@ function destroySessionLapChart() {
 }
 
 export async function renderSession(root, params = {}) {
-  if (activeChrono) {
-    activeChrono.reset();
-    activeChrono = null;
-  }
   destroySessionLapChart();
 
   if (params.sessionId) {
@@ -35,6 +40,52 @@ export async function renderSession(root, params = {}) {
     return;
   }
   await renderSessionCreate(root);
+}
+
+function raceFieldsHtml(sessionType, raceDetails = null) {
+  const isRace = sessionType === 'race';
+  const pc = raceDetails?.participantCount ?? '';
+  const fp = raceDetails?.finishingPosition ?? '';
+  return `
+    <div class="field">
+      <label for="sessionType">Type de session</label>
+      <select id="sessionType" name="sessionType">
+        <option value="training" ${!isRace ? 'selected' : ''}>Entraînement / Loisir</option>
+        <option value="race" ${isRace ? 'selected' : ''}>Course</option>
+      </select>
+    </div>
+    <div id="race-fields" class="stack ${isRace ? '' : 'hidden'}">
+      <div class="grid-2">
+        <div class="field">
+          <label for="participantCount">Karts engagés</label>
+          <input id="participantCount" name="participantCount" type="number" min="1" step="1" inputmode="numeric" value="${pc === null || pc === '' ? '' : escapeHtml(String(pc))}" placeholder="ex. 15" />
+        </div>
+        <div class="field">
+          <label for="finishingPosition">Classement final</label>
+          <input id="finishingPosition" name="finishingPosition" type="number" min="1" step="1" inputmode="numeric" value="${fp === null || fp === '' ? '' : escapeHtml(String(fp))}" placeholder="optionnel" />
+        </div>
+      </div>
+      <p class="muted" style="margin:0;font-size:0.85rem">Le classement peut être renseigné plus tard.</p>
+    </div>
+  `;
+}
+
+function wireRaceTypeToggle(root) {
+  const typeSelect = root.querySelector('#sessionType');
+  const raceFields = root.querySelector('#race-fields');
+  if (!typeSelect || !raceFields) return;
+  typeSelect.addEventListener('change', () => {
+    raceFields.classList.toggle('hidden', typeSelect.value !== 'race');
+  });
+}
+
+function readRaceFromForm(root) {
+  const sessionType = root.querySelector('#sessionType')?.value === 'race' ? 'race' : 'training';
+  return parseRaceDetails(
+    sessionType,
+    root.querySelector('#participantCount')?.value,
+    root.querySelector('#finishingPosition')?.value
+  );
 }
 
 async function renderSessionCreate(root) {
@@ -71,10 +122,11 @@ async function renderSessionCreate(root) {
     <div class="stack">
       <div>
         <h1>Nouvelle session</h1>
-        <p>Choisis circuit, pilote, kart, météo puis démarre.</p>
+        <p>Choisis type, circuit, pilote, kart, météo puis démarre.</p>
       </div>
 
       <form class="form" id="session-form">
+        ${raceFieldsHtml('training')}
         <div class="field">
           <label for="circuitId">Circuit</label>
           <select id="circuitId" name="circuitId" required>
@@ -146,6 +198,8 @@ async function renderSessionCreate(root) {
     </div>
   `;
 
+  wireRaceTypeToggle(root);
+
   let weather = null;
   const weatherPreview = root.querySelector('#weather-preview');
   const setupSelect = root.querySelector('#setupId');
@@ -195,9 +249,15 @@ async function renderSessionCreate(root) {
 
   root.querySelector('#session-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const race = readRaceFromForm(root);
+    if (!race.ok) {
+      showToast(race.error);
+      return;
+    }
     const fd = new FormData(e.target);
     const localDate = String(fd.get('date'));
     const dateIso = new Date(localDate).toISOString();
+    const sessionType = root.querySelector('#sessionType').value === 'race' ? 'race' : 'training';
     const session = {
       id: createId(),
       circuitId: String(fd.get('circuitId')),
@@ -206,7 +266,9 @@ async function renderSessionCreate(root) {
       setupId: String(fd.get('setupId') || '') || null,
       date: dateIso,
       weather,
-      notes: String(fd.get('notes') || '').trim()
+      notes: String(fd.get('notes') || '').trim(),
+      sessionType,
+      raceDetails: race.raceDetails
     };
     await put('sessions', session);
     showToast('Session créée');
@@ -221,6 +283,16 @@ async function renderSessionDetail(root, sessionId) {
     return;
   }
 
+  const activeOther = chronoService.getActiveSessionId();
+  if (activeOther && activeOther !== sessionId) {
+    // Keep other session chrono alive; warn user
+  }
+
+  const attach = await chronoService.attachSession(sessionId);
+  if (attach.blockedBy) {
+    showToast('Un chronomètre est déjà actif sur une autre session.');
+  }
+
   const [circuit, pilot, kart, setup, laps] = await Promise.all([
     getById('circuits', session.circuitId),
     getById('pilots', session.pilotId),
@@ -232,6 +304,9 @@ async function renderSessionDetail(root, sessionId) {
   laps.sort((a, b) => a.lapNumber - b.lapNumber);
   const stats = sessionStats(laps);
   const best = bestLap(laps);
+  const sessionType = getSessionType(session);
+  const raceLabel = formatRaceResult(session);
+  const typeLabel = sessionType === 'race' ? 'Course' : 'Entraînement';
 
   root.innerHTML = `
     <div class="stack">
@@ -241,6 +316,14 @@ async function renderSessionDetail(root, sessionId) {
         <p>${escapeHtml(pilot?.name || '—')} · ${escapeHtml(kart?.name || '—')}${
           setup ? ` · ${escapeHtml(setup.name)}` : ''
         }</p>
+        <div class="row" style="gap:8px;margin-top:6px;flex-wrap:wrap">
+          <span class="badge badge--type">${escapeHtml(typeLabel)}</span>
+          ${
+            raceLabel
+              ? `<span class="badge ${isPodium(session) ? 'badge--podium' : ''}">${escapeHtml(raceLabel)}</span>`
+              : ''
+          }
+        </div>
         <div class="session-photos" style="margin-top:8px">
           ${
             circuit?.photo
@@ -275,6 +358,14 @@ async function renderSessionDetail(root, sessionId) {
       <div class="card">
         <div class="muted">Météo</div>
         <div>${escapeHtml(formatWeather(session.weather))}</div>
+      </div>
+
+      <div class="card">
+        <h3>Type & résultat</h3>
+        <form class="form" id="race-edit-form">
+          ${raceFieldsHtml(sessionType, session.raceDetails)}
+          <button type="submit" class="btn btn--secondary btn--sm">Enregistrer type / résultat</button>
+        </form>
       </div>
 
       <div class="card">
@@ -314,6 +405,11 @@ async function renderSessionDetail(root, sessionId) {
           <button type="button" class="btn btn--secondary btn--xl" id="btn-split" disabled>Split</button>
           <button type="button" class="btn btn--ghost btn--xl" id="btn-stop" disabled>Stop</button>
         </div>
+        <div class="field" style="margin-top:12px">
+          <label for="chrono-notes">Note du tour en cours</label>
+          <input id="chrono-notes" maxlength="300" placeholder="Trop à l’extérieur T3…" autocomplete="off" />
+          <p class="muted" style="margin:4px 0 0;font-size:0.8rem">Associée au tour au Split / Stop (distincte des notes de session).</p>
+        </div>
       </div>
 
       <div class="card">
@@ -334,7 +430,7 @@ async function renderSessionDetail(root, sessionId) {
       <div>
         <h2>Tours</h2>
         <div id="laps-list">
-          ${renderLapsHtml(laps, best?.id)}
+          ${renderLapsHtml(laps, best)}
         </div>
       </div>
 
@@ -342,16 +438,32 @@ async function renderSessionDetail(root, sessionId) {
     </div>
   `;
 
-  const chrono = new Chronometer();
-  activeChrono = chrono;
+  wireRaceTypeToggle(root);
+
   const display = root.querySelector('#chrono-display');
   const stateLabel = root.querySelector('#chrono-state-label');
   const btnStartPause = root.querySelector('#btn-start-pause');
   const btnSplit = root.querySelector('#btn-split');
   const btnStop = root.querySelector('#btn-stop');
+  const chronoNotes = root.querySelector('#chrono-notes');
 
-  function syncChronoUi({ lapMs, state }) {
-    display.textContent = formatLapTime(lapMs);
+  const chronoBlocked = !!(attach.blockedBy && attach.blockedBy !== sessionId);
+
+  function syncChronoUi(payload) {
+    if (!display.isConnected) return;
+    if (payload.sessionId && payload.sessionId !== sessionId) return;
+    display.textContent = formatLapTime(payload.lapMs);
+    if (chronoNotes && document.activeElement !== chronoNotes) {
+      chronoNotes.value = payload.draftNote || '';
+    }
+    if (chronoBlocked) {
+      btnStartPause.disabled = true;
+      btnSplit.disabled = true;
+      btnStop.disabled = true;
+      stateLabel.textContent = 'Chrono actif ailleurs';
+      return;
+    }
+    const { state } = payload;
     if (state === 'running') {
       btnStartPause.textContent = 'Pause';
       btnStartPause.disabled = false;
@@ -373,27 +485,76 @@ async function renderSessionDetail(root, sessionId) {
     }
   }
 
-  chrono.onTick = syncChronoUi;
+  chronoService.bindUi(syncChronoUi);
+  chronoNotes.value = chronoService.getDraftNote();
+
+  if (chronoService.consumeRestoredFlag()) {
+    showToast('Chronomètre restauré');
+  }
+
+  chronoNotes.addEventListener('input', () => {
+    chronoService.setDraftNote(chronoNotes.value);
+  });
 
   btnStartPause.addEventListener('click', () => {
-    chrono.togglePause();
+    if (chronoBlocked) return;
+    chronoService.startOrToggle();
   });
 
   btnSplit.addEventListener('click', async () => {
-    const timeMs = chrono.split();
-    if (timeMs == null || timeMs < 50) return;
-    await addLap(sessionId, timeMs, 'chrono');
-    await refreshLaps(root, sessionId);
+    if (chronoBlocked) return;
+    const result = chronoService.split();
+    if (!result) return;
+    try {
+      await chronoService.flush();
+      if (chronoService.getPendingFailedLaps().length) {
+        showToast('Échec d’enregistrement du tour — réessaie');
+      } else {
+        chronoNotes.value = chronoService.getDraftNote();
+      }
+      await refreshLaps(root, sessionId);
+    } catch {
+      showToast('Erreur d’enregistrement du tour');
+    }
   });
 
   btnStop.addEventListener('click', async () => {
-    const last = chrono.stop();
-    syncChronoUi({ lapMs: 0, state: 'idle' });
+    if (chronoBlocked) return;
+    const result = chronoService.stop();
+    syncChronoUi({
+      lapMs: 0,
+      state: 'idle',
+      draftNote: '',
+      sessionId
+    });
     display.textContent = '0:00.000';
-    if (last != null && last >= 50) {
-      await addLap(sessionId, last, 'chrono');
-      await refreshLaps(root, sessionId);
+    chronoNotes.value = '';
+    try {
+      await chronoService.flush();
+      if (result) await refreshLaps(root, sessionId);
+      // Re-attach idle session binding for a fresh start
+      await chronoService.attachSession(sessionId);
+      chronoService.bindUi(syncChronoUi);
+    } catch {
+      showToast('Erreur d’enregistrement du tour');
     }
+  });
+
+  root.querySelector('#race-edit-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const race = readRaceFromForm(root);
+    if (!race.ok) {
+      showToast(race.error);
+      return;
+    }
+    const sessionTypeVal = root.querySelector('#sessionType').value === 'race' ? 'race' : 'training';
+    session = {
+      ...session,
+      sessionType: sessionTypeVal,
+      raceDetails: race.raceDetails
+    };
+    await put('sessions', session);
+    showToast('Type / résultat enregistrés');
   });
 
   root.querySelector('#btn-save-notes').addEventListener('click', async () => {
@@ -444,13 +605,12 @@ async function renderSessionDetail(root, sessionId) {
 
   root.querySelector('#btn-delete-session').addEventListener('click', async () => {
     if (!confirmAction('Supprimer cette session et tous ses tours ?')) return;
+    if (chronoService.getActiveSessionId() === sessionId) {
+      await chronoService.resetAndClear();
+    }
     const all = await getByIndex('laps', 'bySession', sessionId);
     for (const l of all) await remove('laps', l.id);
     await remove('sessions', sessionId);
-    if (activeChrono) {
-      activeChrono.reset();
-      activeChrono = null;
-    }
     destroySessionLapChart();
     showToast('Session supprimée');
     navigate('#/');
@@ -504,8 +664,10 @@ function openLapEditModal(root, sessionId, lap) {
   });
 }
 
-function renderLapsHtml(laps, bestId) {
+function renderLapsHtml(laps, best) {
   if (!laps.length) return `<div class="empty">Aucun tour pour l’instant.</div>`;
+  const bestId = best?.id;
+  const bestMs = best?.timeMs;
   return laps
     .map((l) => {
       const classes = [
@@ -515,14 +677,21 @@ function renderLapsHtml(laps, bestId) {
       ]
         .filter(Boolean)
         .join(' ');
+      const delta =
+        !l.invalidated && bestMs != null
+          ? formatLapDelta(l.timeMs, bestMs)
+          : '';
+      const deltaHtml = delta
+        ? `<span class="lap-delta ${delta === 'BEST' ? 'lap-delta--best' : ''}">${escapeHtml(delta)}</span>`
+        : '';
       const notePreview = l.notes
-        ? `<div class="lap-note" title="${escapeHtml(l.notes)}">${escapeHtml(l.notes)}</div>`
+        ? `<div class="lap-note"><span class="lap-note__icon" aria-hidden="true">✎</span><span class="lap-note__text">${escapeHtml(l.notes)}</span></div>`
         : '';
       return `
         <div class="${classes}" data-lap-id="${l.id}">
           <div>#${l.lapNumber}</div>
-          <div>
-            <div class="lap-row__time">${formatLapTime(l.timeMs)} <span class="muted">${l.source === 'chrono' ? 'chrono' : 'manuel'}</span></div>
+          <div class="lap-row__main">
+            <div class="lap-row__time">${formatLapTime(l.timeMs)} ${deltaHtml} <span class="muted">${l.source === 'chrono' ? 'chrono' : 'manuel'}</span></div>
             ${notePreview}
           </div>
           <div class="row">
@@ -577,7 +746,7 @@ async function refreshLaps(root, sessionId) {
   const stats = sessionStats(laps);
   const best = bestLap(laps);
   const list = root.querySelector('#laps-list');
-  if (list) list.innerHTML = renderLapsHtml(laps, best?.id);
+  if (list) list.innerHTML = renderLapsHtml(laps, best);
 
   const statsEls = root.querySelectorAll('.stat__value');
   if (statsEls.length >= 3) {

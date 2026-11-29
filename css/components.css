@@ -546,14 +546,135 @@
   min-width: 0;
 }
 
-.lap-note {
+.lap-row__main {
+  min-width: 0;
+  flex: 1;
+}
+
+.lap-delta {
   font-size: 0.75rem;
   color: var(--text-muted);
-  margin-top: 2px;
-  white-space: nowrap;
+  font-family: var(--mono);
+  margin-left: 4px;
+}
+
+.lap-delta--best {
+  color: var(--accent);
+  font-weight: 650;
+}
+
+.lap-note {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  margin-top: 4px;
+  line-height: 1.35;
+  max-width: 100%;
+}
+
+.lap-note__icon {
+  flex-shrink: 0;
+  opacity: 0.7;
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.lap-note__text {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 160px;
+}
+
+.badge--type {
+  background: transparent;
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.badge--sm {
+  font-size: 0.7rem;
+  padding: 2px 6px;
+}
+
+.badge--podium {
+  background: rgba(196, 245, 66, 0.15);
+  border-color: var(--accent-dim);
+  color: var(--accent);
+}
+
+.list-item__meta--tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+  white-space: normal;
+}
+
+.legal-page h2,
+.about-page h2 {
+  margin-top: 1.25rem;
+  font-size: 1.05rem;
+  color: var(--accent);
+}
+
+.legal-page p,
+.about-page p,
+.legal-page li {
+  color: var(--text-muted);
+  font-size: 0.92rem;
+}
+
+.legal-page ul {
+  padding-left: 1.2rem;
+  margin: 0 0 0.75rem;
+}
+
+.legal-placeholder {
+  border-left: 3px solid var(--warning);
+  padding: 8px 10px;
+  background: rgba(255, 176, 32, 0.08);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+  color: var(--warning);
+  font-size: 0.85rem;
+  margin: 8px 0;
+}
+
+.share-qr {
+  display: flex;
+  justify-content: center;
+  padding: 12px;
+  background: #fff;
+  border-radius: var(--radius);
+  width: fit-content;
+  margin: 0 auto;
+}
+
+.share-qr canvas {
+  display: block;
+  width: 200px;
+  height: 200px;
+}
+
+.home-signature {
+  text-align: center;
+  margin-top: 24px;
+  padding-bottom: 8px;
+}
+
+.home-signature a {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+
+.home-signature a:hover {
+  color: var(--accent);
 }
 
 .session-photos {

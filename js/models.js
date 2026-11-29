@@ -107,3 +107,118 @@ export function monthLabel(key) {
   const d = new Date(y, m - 1, 1);
   return d.toLocaleDateString('fr-FR', { month: 'long', year: 'numeric' });
 }
+
+/** @returns {'training'|'race'} */
+export function getSessionType(session) {
+  return session?.sessionType === 'race' ? 'race' : 'training';
+}
+
+export function formatLapDelta(timeMs, bestMs) {
+  if (timeMs == null || bestMs == null || timeMs < 0 || bestMs < 0) return '';
+  if (timeMs === bestMs) return 'BEST';
+  const delta = timeMs - bestMs;
+  return `+${(delta / 1000).toFixed(3)}`;
+}
+
+export function formatLapCount(n) {
+  const count = Number(n) || 0;
+  return count <= 1 ? `${count} tour` : `${count} tours`;
+}
+
+/**
+ * Parse and validate race details from form-like values.
+ * @returns {{ ok: true, raceDetails: object|null } | { ok: false, error: string }}
+ */
+export function parseRaceDetails(sessionType, participantCountRaw, finishingPositionRaw) {
+  if (sessionType !== 'race') {
+    return { ok: true, raceDetails: null };
+  }
+
+  const participantRaw = String(participantCountRaw ?? '').trim();
+  const positionRaw = String(finishingPositionRaw ?? '').trim();
+
+  let participantCount = null;
+  let finishingPosition = null;
+
+  if (participantRaw !== '') {
+    const n = Number(participantRaw);
+    if (!Number.isInteger(n) || n < 1) {
+      return { ok: false, error: 'Le nombre de karts engagés doit être un entier strictement positif.' };
+    }
+    participantCount = n;
+  }
+
+  if (positionRaw !== '') {
+    const n = Number(positionRaw);
+    if (!Number.isInteger(n) || n < 1) {
+      return { ok: false, error: 'Le classement doit être un entier strictement positif.' };
+    }
+    finishingPosition = n;
+  }
+
+  if (
+    finishingPosition != null &&
+    participantCount != null &&
+    finishingPosition > participantCount
+  ) {
+    return {
+      ok: false,
+      error: 'Le classement ne peut pas dépasser le nombre de participants.'
+    };
+  }
+
+  return {
+    ok: true,
+    raceDetails: {
+      participantCount,
+      finishingPosition
+    }
+  };
+}
+
+/** Compact race result label e.g. P3/15 or P3 or null. */
+export function formatRaceResult(session) {
+  if (getSessionType(session) !== 'race') return null;
+  const pos = session.raceDetails?.finishingPosition;
+  const total = session.raceDetails?.participantCount;
+  if (pos == null) return null;
+  if (total != null) return `P${pos}/${total}`;
+  return `P${pos}`;
+}
+
+export function isPodium(session) {
+  const pos = session?.raceDetails?.finishingPosition;
+  return pos != null && pos >= 1 && pos <= 3;
+}
+
+/**
+ * Race result stats for a set of sessions (typically one pilot).
+ * Courses without finishingPosition are excluded from averages/rates.
+ */
+export function computeRaceStats(sessions) {
+  const races = (sessions || []).filter((s) => getSessionType(s) === 'race');
+  const withResult = races.filter((s) => s.raceDetails?.finishingPosition != null);
+  const wins = withResult.filter((s) => s.raceDetails.finishingPosition === 1).length;
+  const podiums = withResult.filter((s) => {
+    const p = s.raceDetails.finishingPosition;
+    return p >= 1 && p <= 3;
+  }).length;
+  const avgPosition =
+    withResult.length > 0
+      ? Math.round(
+          (withResult.reduce((a, s) => a + s.raceDetails.finishingPosition, 0) /
+            withResult.length) *
+            10
+        ) / 10
+      : null;
+
+  return {
+    racesEntered: races.length,
+    racesWithResult: withResult.length,
+    wins,
+    podiums,
+    avgPosition,
+    winRate: withResult.length ? wins / withResult.length : null,
+    podiumRate: withResult.length ? podiums / withResult.length : null
+  };
+}

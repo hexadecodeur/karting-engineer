@@ -1,5 +1,5 @@
 import { initDb } from './db.js';
-import { escapeHtml, setNavigateHandler } from './ui.js';
+import { escapeHtml, setNavigateHandler, showToast, navigate } from './ui.js';
 import { revokeAllPhotoUrls } from './photos.js';
 import { renderHome } from './views/home.js';
 import { renderData } from './views/data.js';
@@ -9,10 +9,15 @@ import { renderKarts } from './views/karts.js';
 import { renderSession } from './views/session.js';
 import { renderSessions } from './views/sessions.js';
 import { renderStats } from './views/stats.js';
+import { renderLegal } from './views/legal.js';
+import { renderAbout } from './views/about.js';
+import { renderShare } from './views/share.js';
+import * as chronoService from './chronoService.js';
+import { setupInstallUi } from './install.js';
 
 const viewEl = document.getElementById('view');
 const installBtn = document.getElementById('install-btn');
-let deferredPrompt = null;
+let swUpdatePending = false;
 
 function parseRoute() {
   const raw = (location.hash || '#/').replace(/^#/, '') || '/';
@@ -29,6 +34,9 @@ function parseRoute() {
   if (parts[0] === 'session') {
     return { name: 'session', params: { sessionId: parts[1] || null } };
   }
+  if (parts[0] === 'legal') return { name: 'legal', params: {} };
+  if (parts[0] === 'about') return { name: 'about', params: {} };
+  if (parts[0] === 'share') return { name: 'share', params: {} };
   return { name: 'home', params: {} };
 }
 
@@ -41,7 +49,10 @@ function updateNav(route) {
     data: '/data',
     circuits: '/data',
     pilots: '/data',
-    karts: '/data'
+    karts: '/data',
+    legal: '/data',
+    about: '/data',
+    share: '/data'
   };
   const active = map[route.name] || '/';
   document.querySelectorAll('.bottom-nav__item').forEach((a) => {
@@ -52,6 +63,10 @@ function updateNav(route) {
 async function route() {
   const r = parseRoute();
   updateNav(r);
+  chronoService.unbindUi();
+  if (chronoService.isChronoActive()) {
+    chronoService.persistNow();
+  }
   revokeAllPhotoUrls();
   viewEl.innerHTML = '<p class="muted">Chargement…</p>';
 
@@ -81,6 +96,15 @@ async function route() {
       case 'stats':
         await renderStats(viewEl);
         break;
+      case 'legal':
+        await renderLegal(viewEl);
+        break;
+      case 'about':
+        await renderAbout(viewEl);
+        break;
+      case 'share':
+        await renderShare(viewEl);
+        break;
       default:
         await renderHome(viewEl);
     }
@@ -90,27 +114,6 @@ async function route() {
   }
 }
 
-function setupInstall() {
-  window.addEventListener('beforeinstallprompt', (e) => {
-    e.preventDefault();
-    deferredPrompt = e;
-    installBtn.classList.remove('hidden');
-  });
-
-  installBtn.addEventListener('click', async () => {
-    if (!deferredPrompt) return;
-    deferredPrompt.prompt();
-    await deferredPrompt.userChoice;
-    deferredPrompt = null;
-    installBtn.classList.add('hidden');
-  });
-
-  window.addEventListener('appinstalled', () => {
-    installBtn.classList.add('hidden');
-    deferredPrompt = null;
-  });
-}
-
 function registerSw() {
   if (!('serviceWorker' in navigator)) return;
   window.addEventListener('load', () => {
@@ -118,15 +121,38 @@ function registerSw() {
       console.warn('SW registration failed', err);
     });
   });
+
+  navigator.serviceWorker?.addEventListener('controllerchange', () => {
+    if (chronoService.isChronoActive()) {
+      swUpdatePending = true;
+      showToast('Mise à jour prête — sera appliquée après le chronomètre');
+      return;
+    }
+    // Soft hint only; avoid forced reload during active use
+    if (swUpdatePending) {
+      swUpdatePending = false;
+    }
+  });
 }
 
 async function boot() {
   await initDb();
-  setupInstall();
+  chronoService.ensureLifecycleListeners();
+  const restored = await chronoService.loadAndRestore();
+  setupInstallUi(installBtn);
   registerSw();
   setNavigateHandler(route);
   window.addEventListener('hashchange', route);
   await route();
+
+  if (restored?.sessionId) {
+    chronoService.consumeRestoredFlag();
+    showToast('Session de chronométrage restaurée');
+    const current = parseRoute();
+    if (current.name !== 'session' || current.params.sessionId !== restored.sessionId) {
+      navigate(`#/session/${restored.sessionId}`);
+    }
+  }
 }
 
 boot();

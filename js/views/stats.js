@@ -1,5 +1,5 @@
 import { getAll } from '../db.js';
-import { formatLapTime, formatDate } from '../models.js';
+import { formatLapTime, formatDate, computeRaceStats } from '../models.js';
 import {
   groupLapsBySession,
   bestLapBySessionOverTime,
@@ -49,6 +49,7 @@ export async function renderStats(root) {
         <button type="button" class="tab" data-tab="circuit">Circuit</button>
         <button type="button" class="tab" data-tab="month">Mois</button>
         <button type="button" class="tab" data-tab="compare">Comparer</button>
+        <button type="button" class="tab" data-tab="races">Courses</button>
       </div>
 
       <div id="stats-panel"></div>
@@ -62,7 +63,8 @@ export async function renderStats(root) {
     tab: 'session',
     sessionId: sessions[0]?.id || '',
     circuitId: circuits[0]?.id || '',
-    pilotId: ''
+    pilotId: '',
+    racePilotId: pilots[0]?.id || ''
   };
 
   function setTab(tab) {
@@ -78,7 +80,83 @@ export async function renderStats(root) {
     if (state.tab === 'session') renderSessionTab();
     else if (state.tab === 'circuit') renderCircuitTab();
     else if (state.tab === 'month') renderMonthTab();
+    else if (state.tab === 'races') renderRacesTab();
     else renderCompareTab();
+  }
+
+  function pct(rate) {
+    if (rate == null) return '—';
+    return `${Math.round(rate * 100)} %`;
+  }
+
+  function renderRacesTab() {
+    if (!pilots.length) {
+      panel.innerHTML = `<div class="empty">Aucun pilote.</div>`;
+      return;
+    }
+
+    panel.innerHTML = `
+      <div class="field">
+        <label for="race-pilot">Pilote</label>
+        <select id="race-pilot">
+          ${pilots
+            .map(
+              (p) =>
+                `<option value="${p.id}" ${p.id === state.racePilotId ? 'selected' : ''}>${escapeHtml(p.name)}</option>`
+            )
+            .join('')}
+        </select>
+      </div>
+      <div id="race-stats-body"></div>
+    `;
+
+    panel.querySelector('#race-pilot').addEventListener('change', (e) => {
+      state.racePilotId = e.target.value;
+      paintRaceStats();
+    });
+    paintRaceStats();
+  }
+
+  function paintRaceStats() {
+    const body = panel.querySelector('#race-stats-body');
+    if (!body) return;
+    const pilotSessions = sessions.filter((s) => s.pilotId === state.racePilotId);
+    const rs = computeRaceStats(pilotSessions);
+    const pilotName = pilotMap[state.racePilotId]?.name || 'Pilote';
+
+    body.innerHTML = `
+      <p class="muted">Résultats de course pour ${escapeHtml(pilotName)}. Les moyennes et taux excluent les courses sans classement renseigné (${rs.racesWithResult} prise${rs.racesWithResult === 1 ? '' : 's'} en compte).</p>
+      <div class="stat-grid">
+        <div class="stat">
+          <div class="stat__value">${rs.racesEntered}</div>
+          <div class="stat__label">Courses</div>
+        </div>
+        <div class="stat">
+          <div class="stat__value">${rs.racesWithResult}</div>
+          <div class="stat__label">Avec résultat</div>
+        </div>
+        <div class="stat">
+          <div class="stat__value">${rs.wins}</div>
+          <div class="stat__label">Victoires</div>
+        </div>
+        <div class="stat">
+          <div class="stat__value">${rs.podiums}</div>
+          <div class="stat__label">Podiums</div>
+        </div>
+        <div class="stat">
+          <div class="stat__value">${rs.avgPosition ?? '—'}</div>
+          <div class="stat__label">Class. moyen</div>
+        </div>
+        <div class="stat">
+          <div class="stat__value">${pct(rs.winRate)}</div>
+          <div class="stat__label">Taux victoire</div>
+        </div>
+        <div class="stat">
+          <div class="stat__value">${pct(rs.podiumRate)}</div>
+          <div class="stat__label">Taux podium</div>
+        </div>
+      </div>
+    `;
   }
 
   function renderSessionTab() {
